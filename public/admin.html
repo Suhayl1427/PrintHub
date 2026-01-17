@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard - PRINTHUB</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Notification -->
+  <div class="notification" id="notification">
+    🔔 <span id="notificationText">New order received!</span>
+  </div>
+
+  <!-- Login Screen -->
+  <div id="loginScreen" style="min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg-light);">
+    <div class="login-container">
+      <h2>🔐 Admin Login</h2>
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input type="text" id="username" class="form-control" placeholder="Enter username" required>
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" class="form-control" placeholder="Enter password" required>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width: 100%;">Login</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin Dashboard -->
+  <div id="adminDashboard" style="display: none;">
+    <div class="admin-layout">
+      <!-- Sidebar -->
+      <aside class="admin-sidebar">
+        <a href="/" class="logo">
+          <span class="logo-icon">🖨️</span>
+          PRINTHUB
+        </a>
+        <p style="margin-bottom: 2rem; opacity: 0.8; font-size: 0.875rem;">Admin Panel</p>
+        <ul class="admin-nav">
+          <li><a href="#" class="active" onclick="showSection('dashboard')">📊 Dashboard</a></li>
+          <li><a href="#" onclick="showSection('orders')">📦 Orders</a></li>
+          <li><a href="#" onclick="logout()">🚪 Logout</a></li>
+        </ul>
+      </aside>
+
+      <!-- Main Content -->
+      <main class="admin-main">
+        <div class="admin-header">
+          <h1>📊 Admin Dashboard</h1>
+          <button class="btn btn-secondary" onclick="refreshData()">🔄 Refresh</button>
+        </div>
+
+        <!-- Stats -->
+        <div class="stats-grid">
+          <div class="stat-card total">
+            <h3>Total Orders</h3>
+            <div class="value" id="totalOrders">0</div>
+          </div>
+          <div class="stat-card pending">
+            <h3>Pending Orders</h3>
+            <div class="value" id="pendingOrders">0</div>
+          </div>
+          <div class="stat-card printing">
+            <h3>Printing</h3>
+            <div class="value" id="printingOrders">0</div>
+          </div>
+          <div class="stat-card completed">
+            <h3>Completed</h3>
+            <div class="value" id="completedOrders">0</div>
+          </div>
+        </div>
+
+        <!-- New Orders Alert -->
+        <div id="newOrdersAlert" style="display: none; background: #fef2f2; border: 2px solid var(--danger-color); padding: 1rem; border-radius: 8px; margin-bottom: 2rem;">
+          <p style="color: var(--danger-color); font-weight: 600;">
+            🔔 <span id="newOrdersCount">0</span> New Order(s) Received!
+          </p>
+        </div>
+
+        <!-- Orders Section -->
+        <div class="orders-section">
+          <div class="orders-header">
+            <h2>📦 All Orders</h2>
+            <div style="display: flex; gap: 1rem; align-items: center;">
+              <select id="statusFilter" onchange="filterOrders()" style="padding: 0.5rem; border-radius: 6px; border: 1px solid var(--border-color);">
+                <option value="all">All Status</option>
+                <option value="Pending">Pending</option>
+                <option value="Printing">Printing</option>
+                <option value="Completed">Completed</option>
+              </select>
+            </div>
+          </div>
+          
+          <table class="orders-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Files</th>
+                <th>Total Pages</th>
+                <th>Copies</th>
+                <th>Binding</th>
+                <th>Price</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody">
+              <tr>
+                <td colspan="9" class="empty-state">
+                  <div class="spinner"></div>
+                  <p>Loading orders...</p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- File Preview Modal -->
+  <div class="modal" id="fileModal">
+    <div class="modal-content" style="max-width: 95%;">
+      <div class="modal-header">
+        <h3 id="modalFileName">Document Preview</h3>
+        <button class="modal-close" onclick="closeFileModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="modalBody">
+        <!-- Content will be loaded here -->
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeFileModal()">Close</button>
+        <a id="downloadLink" href="#" download class="btn btn-primary">⬇️ Download</a>
+        <button class="btn btn-success" onclick="printFile()">🖨️ Print</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================
+    // STATE
+    // ============================================
+    let orders = [];
+    let currentFilePath = '';
+
+    // ============================================
+    // INITIALIZATION
+    // ============================================
+
+    // Check admin session on load
+    document.addEventListener('DOMContentLoaded', async () => {
+      const response = await fetch('/api/admin/check');
+      const data = await response.json();
+      
+      if (data.isAdmin) {
+        showDashboard();
+      }
+    });
+
+    // Login form handler
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const username = document.getElementById('username').value;
+      const password = document.getElementById('password').value;
+      
+      try {
+        const response = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        
+        const data = await response.json();
+        
+        if (data.success) {
+          showDashboard();
+        } else {
+          alert('Invalid credentials');
+        }
+      } catch (error) {
+        alert('Login failed');
+      }
+    });
+
+    // ============================================
+    // DASHBOARD FUNCTIONS
+    // ============================================
+
+    // Show dashboard (hide login, show admin panel)
+    function showDashboard() {
+      document.getElementById('loginScreen').style.display = 'none';
+      document.getElementById('adminDashboard').style.display = 'block';
+      loadStats();
+      loadOrders();
+    }
+
+    // Load dashboard statistics
+    async function loadStats() {
+      try {
+        const response = await fetch('/api/admin/stats');
+        const stats = await response.json();
+        
+        document.getElementById('totalOrders').textContent = stats.totalOrders;
+        document.getElementById('pendingOrders').textContent = stats.pendingOrders;
+        document.getElementById('printingOrders').textContent = stats.printingOrders;
+        document.getElementById('completedOrders').textContent = stats.completedOrders;
+
+        // Show new orders notification
+        if (stats.newOrders && stats.newOrders.length > 0) {
+          document.getElementById('newOrdersAlert').style.display = 'block';
+          document.getElementById('newOrdersCount').textContent = stats.newOrders.length;
+          showNotification(`${stats.newOrders.length} new order(s) received!`);
+        } else {
+          document.getElementById('newOrdersAlert').style.display = 'none';
+        }
+      } catch (error) {
+        console.error('Error loading stats:', error);
+      }
+    }
+
+    // Load all orders from the server
+    async function loadOrders() {
+      try {
+        const response = await fetch('/api/orders');
+        orders = await response.json();
+        renderOrders(orders);
+      } catch (error) {
+        console.error('Error loading orders:', error);
+        document.getElementById('ordersTableBody').innerHTML = `
+          <tr>
+            <td colspan="9" class="empty-state">
+              <p>Error loading orders</p>
+            </td>
+          </tr>
+        `;
+      }
+    }
+
+    // ============================================
+    // RENDER ORDERS TABLE
+    // ============================================
+
+    // Render orders to the table
+    function renderOrders(ordersToRender) {
+      const tbody = document.getElementById('ordersTableBody');
+      
+      if (ordersToRender.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="9" class="empty-state">
+              <div class="empty-state-icon">📦</div>
+              <p>No orders found</p>
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = ordersToRender.map(order => {
+        // Parse files JSON if it's a string
+        const files = typeof order.files === 'string' ? JSON.parse(order.files) : order.files;
+        
+        return `
+          <tr>
+            <td><strong>#${order.id}</strong></td>
+            <td>
+              <p style="margin: 0;">${order.customerName}</p>
+              <small style="color: var(--text-gray);">${order.phone}</small>
+            </td>
+            <td>
+              ${renderFiles(files)}
+            </td>
+            <td>
+              <strong>${order.totalPages}</strong>
+              <small style="color: var(--text-gray);">pages</small>
+            </td>
+            <td>${order.copies}</td>
+            <td>${order.binding ? '✅ Yes' : '❌ No'}</td>
+            <td><strong>₹${order.totalPrice}</strong></td>
+            <td>
+              <span class="status-badge status-${order.status.toLowerCase()}">
+                ${order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+              </span>
+            </td>
+            <td class="actions">
+              ${order.status === 'pending' || order.status === 'Pending' ? `
+                <button class="btn btn-sm btn-primary" onclick="updateStatus('${order.id}', 'printing')">
+                  Mark as Printing
+                </button>
+              ` : ''}
+              ${order.status === 'printing' || order.status === 'Printing' ? `
+                <button class="btn btn-sm btn-success" onclick="updateStatus('${order.id}', 'completed')">
+                  Mark as Completed
+                </button>
+              ` : ''}
+              ${order.status === 'completed' || order.status === 'Completed' ? `
+                <span style="color: var(--success-color);">✓ Done</span>
+              ` : ''}
+              <button class="btn btn-sm btn-danger" onclick="deleteOrder('${order.id}')">
+                🗑️
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    /**
+     * Render multiple files as clickable buttons
+     * @param {Array} files - Array of file objects [{originalName, filename, pages}, ...]
+     * @returns {string} HTML string for file buttons
+     */
+    function renderFiles(files) {
+      if (!files || files.length === 0) {
+        return '<span style="color: var(--text-gray);">No files</span>';
+      }
+
+      // If only one file, show simple button
+      if (files.length === 1) {
+        return `
+          <button class="btn btn-sm btn-outline" onclick="previewFile('${files[0].filename}', '${files[0].originalName}')">
+            📄 ${files[0].originalName}
+            <br><small style="color: var(--text-gray);">${files[0].pages} page${files[0].pages > 1 ? 's' : ''}</small>
+          </button>
+        `;
+      }
+
+      // If multiple files, show dropdown
+      let html = `
+        <div style="position: relative; display: inline-block;">
+          <button class="btn btn-sm btn-outline" onclick="toggleFilesDropdown('files-${files[0].filename}')">
+            📄 ${files.length} file${files.length > 1 ? 's' : ''}
+            <br><small style="color: var(--text-gray);">${files.reduce((sum, f) => sum + f.pages, 0)} total pages</small>
+          </button>
+          <div id="files-${files[0].filename}" style="display: none; position: absolute; top: 100%; left: 0; background: white; border: 1px solid var(--border-color); border-radius: 8px; padding: 0.5rem; min-width: 200px; box-shadow: 0 4px 12px rgba(0,0,0,0.15); z-index: 100; margin-top: 0.25rem;">
+      `;
+
+      files.forEach((file, index) => {
+        html += `
+          <div style="padding: 0.5rem; border-bottom: 1px solid var(--border-color); ${index === files.length - 1 ? 'border-bottom: none;' : ''} cursor: pointer;" 
+               onclick="previewFile('${file.filename}', '${file.originalName}'); hideAllDropdowns();"
+               onmouseover="this.style.background='var(--bg-light)'" 
+               onmouseout="this.style.background='white'">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span style="font-weight: 500;">📄 ${file.originalName}</span>
+              <span style="color: var(--text-gray); font-size: 0.875rem;">${file.pages} p</span>
+            </div>
+          </div>
+        `;
+      });
+
+      html += `
+          </div>
+        </div>
+      `;
+
+      return html;
+    }
+
+    // Toggle files dropdown
+    function toggleFilesDropdown(id) {
+      // Hide all other dropdowns first
+      hideAllDropdowns();
+      
+      // Toggle the clicked dropdown
+      const dropdown = document.getElementById(id);
+      if (dropdown) {
+        dropdown.style.display = dropdown.style.display === 'none' ? 'block' : 'none';
+      }
+    }
+
+    // Hide all file dropdowns
+    function hideAllDropdowns() {
+      document.querySelectorAll('[id^="files-"]').forEach(el => {
+        el.style.display = 'none';
+      });
+    }
+
+    // ============================================
+    // FILTER & ACTIONS
+    // ============================================
+
+    // Filter orders by status
+    function filterOrders() {
+      const status = document.getElementById('statusFilter').value;
+      
+      if (status === 'all') {
+        renderOrders(orders);
+      } else {
+        const filtered = orders.filter(o => o.status.toLowerCase() === status.toLowerCase());
+        renderOrders(filtered);
+      }
+    }
+
+    // Update order status
+    async function updateStatus(orderId, newStatus) {
+      try {
+        const response = await fetch(`/api/orders/${orderId}/status`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus })
+        });
+        
+        if (response.ok) {
+          // Update the UI immediately for better UX
+          loadStats();
+          loadOrders();
+          
+          // Show appropriate notification
+          if (newStatus === 'Printing') {
+            showNotification('Order marked as printing!');
+          } else if (newStatus === 'Completed') {
+            showNotification('Order marked as completed!');
+          }
+        }
+      } catch (error) {
+        alert('Failed to update status');
+      }
+    }
+
+    // Delete order
+    async function deleteOrder(orderId) {
+      if (!confirm('Are you sure you want to delete this order?')) return;
+      
+      try {
+        const response = await fetch(`/api/orders/${orderId}`, {
+          method: 'DELETE'
+        });
+        
+        if (response.ok) {
+          loadStats();
+          loadOrders();
+          showNotification('Order deleted');
+        }
+      } catch (error) {
+        alert('Failed to delete order');
+      }
+    }
+
+    // ============================================
+    // FILE PREVIEW
+    // ============================================
+
+    // Preview uploaded file
+    function previewFile(filename, fileName) {
+      currentFilePath = filename;
+      document.getElementById('modalFileName').textContent = fileName;
+      
+      const modalBody = document.getElementById('modalBody');
+      const downloadLink = document.getElementById('downloadLink');
+      
+      const fileUrl = `/api/files/${encodeURIComponent(filename)}`;
+      
+      // Determine how to display the file based on extension
+      const extension = fileName.split('.').pop().toLowerCase();
+      
+      if (['jpg', 'jpeg', 'png'].includes(extension)) {
+        modalBody.innerHTML = `<img src="${fileUrl}" alt="${fileName}" style="max-width: 100%;">`;
+      } else if (extension === 'pdf') {
+        modalBody.innerHTML = `<embed src="${fileUrl}" type="application/pdf" width="100%" height="600">`;
+      } else {
+        modalBody.innerHTML = `
+          <div style="text-align: center; padding: 3rem;">
+            <p style="font-size: 4rem;">📄</p>
+            <p>${fileName}</p>
+            <p style="color: var(--text-gray);">Preview not available for this file type.</p>
+            <p style="margin-top: 1rem;">Click "Download" or "Print" to view the file.</p>
+          </div>
+        `;
+      }
+      
+      downloadLink.href = fileUrl;
+      document.getElementById('fileModal').classList.add('show');
+    }
+
+    // Close file modal
+    function closeFileModal() {
+      document.getElementById('fileModal').classList.remove('show');
+    }
+
+    // Print file
+    function printFile() {
+      const fileUrl = `/api/files/${encodeURIComponent(currentFilePath)}`;
+      
+      // Open in new window for printing
+      const printWindow = window.open(fileUrl, '_blank');
+      
+      if (printWindow) {
+        printWindow.onload = function() {
+          printWindow.print();
+        };
+      }
+    }
+
+    // ============================================
+    // UTILITY FUNCTIONS
+    // ============================================
+
+    // Show notification toast
+    function showNotification(message) {
+      const notification = document.getElementById('notification');
+      document.getElementById('notificationText').textContent = message;
+      notification.classList.add('show');
+      
+      setTimeout(() => {
+        notification.classList.remove('show');
+      }, 3000);
+    }
+
+    // Refresh all data
+    function refreshData() {
+      loadStats();
+      loadOrders();
+      showNotification('Data refreshed');
+    }
+
+    // Logout admin
+    async function logout() {
+      await fetch('/api/admin/logout', { method: 'POST' });
+      location.reload();
+    }
+
+    // Show section (for future expansion)
+    function showSection(section) {
+      document.querySelectorAll('.admin-nav a').forEach(a => a.classList.remove('active'));
+      event.target.classList.add('active');
+    }
+
+    // Close modal on outside click
+    document.getElementById('fileModal').addEventListener('click', (e) => {
+      if (e.target.id === 'fileModal') {
+        closeFileModal();
+      }
+    });
+
+    // Close dropdowns when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('[id^="files-"]') && !e.target.closest('button[onclick^="toggleFilesDropdown"]')) {
+        hideAllDropdowns();
+      }
+    });
+  </script>
+</body>
+</html>
+

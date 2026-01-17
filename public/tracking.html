@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Track Order - PRINTHUB</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="navbar-container">
+      <a href="/" class="logo">
+        <span class="logo-icon">🖨️</span>
+        PRINTHUB
+      </a>
+      <ul class="nav-links">
+        <li><a href="/">Home</a></li>
+        <li><a href="/order">Place Order</a></li>
+        <li><a href="/tracking" class="active">Track Order</a></li>
+        <li><a href="/admin">Admin</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1 class="section-title">📍 Track Your Order</h1>
+    
+    <div class="tracking-container">
+      <div class="form-container">
+        <div class="form-group">
+          <label for="orderId">Enter Order ID</label>
+          <input type="text" id="orderId" class="form-control" placeholder="Enter your order ID">
+        </div>
+        <button class="btn btn-primary" style="width: 100%;" onclick="trackOrder()">
+          🔍 Track Order
+        </button>
+      </div>
+
+      <!-- Tracking Result -->
+      <div class="tracking-result" id="trackingResult">
+        <h2 style="margin-bottom: 1rem;">📦 Order Details</h2>
+        
+        <!-- Status -->
+        <div style="text-align: center; margin-bottom: 1.5rem;">
+          <span class="status-badge" id="orderStatus">Pending</span>
+        </div>
+
+        <!-- Order Info -->
+        <div class="order-details">
+          <div class="detail-row">
+            <span><strong>Order ID</strong></span>
+            <span id="resultOrderId">-</span>
+          </div>
+          <div class="detail-row">
+            <span><strong>Customer Name</strong></span>
+            <span id="resultCustomerName">-</span>
+          </div>
+          <div class="detail-row">
+            <span><strong>Phone</strong></span>
+            <span id="resultPhone">-</span>
+          </div>
+          
+          <!-- Multiple Files Display -->
+          <div class="detail-row" style="flex-direction: column; align-items: flex-start;">
+            <span><strong>Uploaded Files</strong></span>
+            <div id="resultFiles" style="margin-top: 0.5rem; width: 100%;"></div>
+          </div>
+          
+          <div class="detail-row">
+            <span><strong>Total Pages</strong></span>
+            <span id="resultPages">-</span>
+          </div>
+          <div class="detail-row">
+            <span><strong>Copies</strong></span>
+            <span id="resultCopies">-</span>
+          </div>
+          <div class="detail-row">
+            <span><strong>Binding</strong></span>
+            <span id="resultBinding">-</span>
+          </div>
+          <div class="detail-row">
+            <span><strong>Total Price</strong></span>
+            <span id="resultPrice">-</span>
+          </div>
+          <div class="detail-row">
+            <span><strong>Order Date</strong></span>
+            <span id="resultDate">-</span>
+          </div>
+        </div>
+
+        <!-- Status Timeline -->
+        <div style="margin-top: 2rem;">
+          <h3 style="margin-bottom: 1rem;">Order Progress</h3>
+          <div id="statusTimeline" style="position: relative; padding-left: 2rem;">
+            <div class="timeline-item" id="timelinePending" style="position: relative; padding-bottom: 1.5rem;">
+              <div style="position: absolute; left: -1.5rem; width: 20px; height: 20px; background: #ddd; border-radius: 50%;"></div>
+              <p><strong>Order Placed</strong></p>
+              <p style="font-size: 0.875rem; color: var(--text-gray);">Your order has been received</p>
+            </div>
+            <div class="timeline-item" id="timelinePrinting" style="position: relative; padding-bottom: 1.5rem;">
+              <div style="position: absolute; left: -1.5rem; width: 20px; height: 20px; background: #ddd; border-radius: 50%;"></div>
+              <p><strong>Printing</strong></p>
+              <p style="font-size: 0.875rem; color: var(--text-gray);">Your documents are being printed</p>
+            </div>
+            <div class="timeline-item" id="timelineCompleted" style="position: relative;">
+              <div style="position: absolute; left: -1.5rem; width: 20px; height: 20px; background: #ddd; border-radius: 50%;"></div>
+              <p><strong>Completed</strong></p>
+              <p style="font-size: 0.875rem; color: var(--text-gray);">Order is ready for pickup</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Not Found -->
+      <div class="tracking-result" id="notFound" style="text-align: center;">
+        <div class="empty-state-icon">🔍</div>
+        <h3>Order Not Found</h3>
+        <p>Please check your Order ID and try again.</p>
+      </div>
+
+      <!-- Error -->
+      <div class="tracking-result" id="errorResult" style="text-align: center;">
+        <div class="empty-state-icon">❌</div>
+        <h3>Error</h3>
+        <p id="errorMessage">Something went wrong.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================
+    // TRACK ORDER FUNCTION
+    // ============================================
+
+    /**
+     * Fetch and display order details
+     */
+    async function trackOrder() {
+      const orderId = document.getElementById('orderId').value.trim();
+      
+      if (!orderId) {
+        alert('Please enter an Order ID');
+        return;
+      }
+
+      // Hide all results
+      document.getElementById('trackingResult').style.display = 'none';
+      document.getElementById('notFound').style.display = 'none';
+      document.getElementById('errorResult').style.display = 'none';
+
+      try {
+        const response = await fetch(`/api/orders/${orderId}`);
+        const order = await response.json();
+
+        if (response.ok) {
+          displayOrder(order);
+        } else {
+          document.getElementById('notFound').style.display = 'block';
+        }
+      } catch (error) {
+        console.error('Error:', error);
+        document.getElementById('errorMessage').textContent = 'Failed to fetch order details. Please try again.';
+        document.getElementById('errorResult').style.display = 'block';
+      }
+    }
+
+    /**
+     * Display order details in the tracking result
+     */
+    function displayOrder(order) {
+      // Basic info
+      document.getElementById('resultOrderId').textContent = order.id;
+      document.getElementById('resultCustomerName').textContent = order.customerName;
+      document.getElementById('resultPhone').textContent = order.phone;
+      
+      // Handle multiple files
+      const filesEl = document.getElementById('resultFiles');
+      let files = order.files;
+      
+      // Parse files JSON if it's a string
+      if (typeof files === 'string') {
+        try {
+          files = JSON.parse(files);
+        } catch (e) {
+          files = [];
+        }
+      }
+
+      if (files && files.length > 0) {
+        if (files.length === 1) {
+          // Single file
+          filesEl.innerHTML = `
+            <div style="background: var(--bg-light); padding: 0.75rem; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;">
+              <span>📄 ${files[0].originalName}</span>
+              <span style="color: var(--text-gray);">${files[0].pages} page${files[0].pages > 1 ? 's' : ''}</span>
+            </div>
+          `;
+        } else {
+          // Multiple files
+          let filesHtml = `<div style="background: var(--bg-light); padding: 0.75rem; border-radius: 6px;">`;
+          filesHtml += `<p style="margin: 0 0 0.5rem 0; font-size: 0.875rem;"><strong>${files.length} files uploaded:</strong></p>`;
+          files.forEach(file => {
+            filesHtml += `
+              <div style="display: flex; justify-content: space-between; padding: 0.25rem 0; border-bottom: 1px solid var(--border-color); ${file === files[files.length - 1] ? 'border-bottom: none;' : ''}">
+                <span>📄 ${file.originalName}</span>
+                <span style="color: var(--text-gray);">${file.pages} p</span>
+              </div>
+            `;
+          });
+          filesHtml += `</div>`;
+          filesEl.innerHTML = filesHtml;
+        }
+      } else {
+        filesEl.innerHTML = '<span style="color: var(--text-gray);">No files</span>';
+      }
+
+      // Other details
+      document.getElementById('resultPages').textContent = order.totalPages || '-';
+      document.getElementById('resultCopies').textContent = order.copies || '-';
+      document.getElementById('resultBinding').textContent = order.binding ? 'Yes (+₹50)' : 'No';
+      document.getElementById('resultPrice').textContent = order.totalPrice ? `₹${order.totalPrice}` : '-';
+      
+      // Format date
+      if (order.createdAt) {
+        const date = new Date(order.createdAt);
+        document.getElementById('resultDate').textContent = date.toLocaleDateString('en-IN', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+      } else {
+        document.getElementById('resultDate').textContent = '-';
+      }
+
+      // Update status badge
+      const statusEl = document.getElementById('orderStatus');
+      statusEl.textContent = order.status;
+      statusEl.className = 'status-badge';
+      
+      if (order.status === 'Pending') {
+        statusEl.classList.add('status-pending');
+      } else if (order.status === 'Printing') {
+        statusEl.classList.add('status-printing');
+      } else if (order.status === 'Completed') {
+        statusEl.classList.add('status-completed');
+      }
+
+      // Update timeline
+      updateTimeline(order.status);
+
+      // Show result
+      document.getElementById('trackingResult').style.display = 'block';
+    }
+
+    /**
+     * Update the order progress timeline
+     */
+    function updateTimeline(status) {
+      // Map status to timeline position
+      const statusOrder = ['pending', 'printing', 'completed'];
+      const displayOrder = ['Pending', 'Printing', 'Completed'];
+      const currentIndex = displayOrder.indexOf(status);
+
+      // Reset all timeline items
+      for (let i = 0; i < 3; i++) {
+        const item = document.querySelectorAll('#statusTimeline > div')[i];
+        const dot = item.querySelector('div:first-child');
+        
+        if (i < currentIndex) {
+          // Completed (green)
+          dot.style.background = 'var(--success-color)';
+        } else if (i === currentIndex) {
+          // Current (primary color)
+          dot.style.background = 'var(--primary-color)';
+        } else {
+          // Pending (gray)
+          dot.style.background = '#ddd';
+        }
+      }
+    }
+
+    // ============================================
+    // EVENT LISTENERS
+    // ============================================
+
+    // Enter key to search
+    document.getElementById('orderId').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        trackOrder();
+      }
+    });
+
+    // Check for order ID in URL (e.g., tracking.html?id=12345)
+    const urlParams = new URLSearchParams(window.location.search);
+    const orderIdFromUrl = urlParams.get('id');
+    if (orderIdFromUrl) {
+      document.getElementById('orderId').value = orderIdFromUrl;
+      trackOrder();
+    }
+  </script>
+</body>
+</html>
+

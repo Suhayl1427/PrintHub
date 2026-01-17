@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Place Order - PRINTHUB</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Navigation -->
+  <nav class="navbar">
+    <div class="navbar-container">
+      <a href="/" class="logo">
+        <span class="logo-icon">🖨️</span>
+        PRINTHUB
+      </a>
+      <ul class="nav-links">
+        <li><a href="/">Home</a></li>
+        <li><a href="/order" class="active">Place Order</a></li>
+        <li><a href="/tracking">Track Order</a></li>
+        <li><a href="/admin">Admin</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1 class="section-title">📦 Place Your Order</h1>
+    
+    <div class="form-container">
+      <form id="orderForm">
+        <!-- Customer Information -->
+        <div class="form-group">
+          <label for="customerName">Full Name *</label>
+          <input type="text" id="customerName" class="form-control" required placeholder="Enter your full name">
+        </div>
+
+        <div class="form-group">
+          <label for="phone">Phone Number *</label>
+          <input type="tel" id="phone" class="form-control" required placeholder="Enter your phone number">
+        </div>
+
+        <!-- Multi-File Upload -->
+        <div class="form-group">
+          <label>Upload PDF Documents * (Multiple files allowed)</label>
+          
+          <!-- File input for multiple PDFs -->
+          <div class="file-upload" id="fileUploadArea">
+            <input type="file" id="fileInput" accept=".pdf" multiple required>
+            <div class="file-upload-icon">📁</div>
+            <p><strong>Click to upload</strong> or drag and drop</p>
+            <p style="font-size: 0.875rem; color: var(--text-gray);">Upload multiple PDF files (Max 50MB each)</p>
+          </div>
+          
+          <!-- File list display - shows selected files -->
+          <div id="fileList" style="margin-top: 1rem;"></div>
+          
+          <!-- Hidden input to track files -->
+          <input type="hidden" id="fileCount" name="fileCount" value="0">
+        </div>
+
+        <!-- Copies -->
+        <div class="form-group">
+          <label for="copies">Number of Copies</label>
+          <input type="number" id="copies" class="form-control" value="1" min="1" max="100">
+        </div>
+
+        <!-- Binding Option -->
+        <div class="form-group">
+          <label class="checkbox-group">
+            <input type="checkbox" id="binding">
+            <span>📎 Add Binding (+₹50)</span>
+          </label>
+        </div>
+
+        <!-- Price Display -->
+        <div class="price-display">
+          <h3>Estimated Total Price</h3>
+          <div class="amount">₹<span id="totalPrice">0</span></div>
+          <p style="font-size: 0.875rem; margin-top: 0.5rem;">
+            <span id="priceBreakdown"></span>
+          </p>
+        </div>
+
+        <!-- Submit Button -->
+        <button type="submit" class="btn btn-primary" style="width: 100%;" id="submitBtn">
+          ✅ Confirm Order
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Order Confirmation Modal -->
+  <div class="modal" id="confirmationModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>🎉 Order Placed Successfully!</h3>
+        <button class="modal-close" onclick="closeModal()">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p style="text-align: center; margin-bottom: 1rem;">Your order has been placed successfully!</p>
+        <div style="background: var(--bg-light); padding: 1.5rem; border-radius: 8px; text-align: center;">
+          <p><strong>Order ID:</strong> <span id="confirmOrderId" style="font-size: 1.5rem; color: var(--primary-color);"></span></p>
+          <p style="margin-top: 0.5rem;">Save this Order ID to track your order status.</p>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal()">Close</button>
+        <a href="/tracking" class="btn btn-primary">📍 Track Order</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ============================================
+    // CONFIGURATION
+    // ============================================
+    const PRICE_PER_PAGE = 2;      // ₹2 per page
+    const BINDING_PRICE = 50;       // ₹50 for binding
+    const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB per file
+
+    // ============================================
+    // DOM ELEMENTS
+    // ============================================
+    const fileInput = document.getElementById('fileInput');
+    const fileUploadArea = document.getElementById('fileUploadArea');
+    const fileList = document.getElementById('fileList');
+    const fileCountInput = document.getElementById('fileCount');
+    const copiesInput = document.getElementById('copies');
+    const bindingInput = document.getElementById('binding');
+    const totalPriceEl = document.getElementById('totalPrice');
+    const priceBreakdown = document.getElementById('priceBreakdown');
+    const orderForm = document.getElementById('orderForm');
+    const confirmationModal = document.getElementById('confirmationModal');
+
+    // Array to store selected files
+    let selectedFiles = [];
+
+    // ============================================
+    // FILE UPLOAD HANDLING
+    // ============================================
+
+    // Click on upload area triggers file input
+    fileUploadArea.addEventListener('click', () => fileInput.click());
+
+    // Handle file selection via click
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(e.target.files);
+    });
+
+    // Handle drag and drop
+    fileUploadArea.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      fileUploadArea.style.borderColor = 'var(--primary-color)';
+      fileUploadArea.style.background = 'rgba(37, 99, 235, 0.02)';
+    });
+
+    fileUploadArea.addEventListener('dragleave', () => {
+      fileUploadArea.style.borderColor = 'var(--border-color)';
+      fileUploadArea.style.background = 'transparent';
+    });
+
+    fileUploadArea.addEventListener('drop', (e) => {
+      e.preventDefault();
+      fileUploadArea.style.borderColor = 'var(--border-color)';
+      fileUploadArea.style.background = 'transparent';
+      
+      // Handle dropped files
+      handleFiles(e.dataTransfer.files);
+    });
+
+    /**
+     * Process selected files
+     * - Validates each file is a PDF
+     * - Analyzes each PDF to count pages
+     * - Updates the UI with file list and pricing
+     */
+    async function handleFiles(files) {
+      // Convert FileList to Array for easier processing
+      const newFiles = Array.from(files);
+      
+      // Process each file
+      for (const file of newFiles) {
+        // Only accept PDF files
+        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+          alert(`❌ Skipped "${file.name}" - Only PDF files are allowed`);
+          continue;
+        }
+        
+        // Check file size
+        if (file.size > MAX_FILE_SIZE) {
+          alert(`❌ "${file.name}" is too large (Max 50MB)`);
+          continue;
+        }
+        
+        // Add file to our array if not already added
+        const existingIndex = selectedFiles.findIndex(f => f.name === file.name && f.size === file.size);
+        if (existingIndex === -1) {
+          selectedFiles.push(file);
+        }
+      }
+      
+      // Update UI and analyze files
+      await updateFileList();
+      updatePrice();
+    }
+
+    /**
+     * Display list of selected files with page counts
+     * Calls backend API to analyze each PDF
+     */
+    async function updateFileList() {
+      if (selectedFiles.length === 0) {
+        fileList.innerHTML = '';
+        fileCountInput.value = 0;
+        return;
+      }
+
+      // Update hidden input
+      fileCountInput.value = selectedFiles.length;
+
+      // Analyze each file and get page count
+      const analyzedFiles = await Promise.all(
+        selectedFiles.map(async (file) => {
+          const analysis = await analyzePDF(file);
+          return {
+            name: file.name,
+            size: file.size,
+            pages: analysis.pages,
+            price: analysis.price
+          };
+        })
+      );
+
+      // Display file list
+      let html = `
+        <div style="background: var(--bg-light); border-radius: 8px; padding: 1rem;">
+          <p style="margin: 0 0 0.75rem 0; font-weight: 600;">
+            📄 ${selectedFiles.length} file(s) selected:
+          </p>
+          <ul style="list-style: none; padding: 0; margin: 0;">
+      `;
+
+      let totalPages = 0;
+      let totalFilePrice = 0;
+
+      analyzedFiles.forEach((file, index) => {
+        totalPages += file.pages;
+        totalFilePrice += file.price;
+        
+        html += `
+          <li style="display: flex; justify-content: space-between; align-items: center; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color); ${index === analyzedFiles.length - 1 ? 'border-bottom: none;' : ''}">
+            <span>
+              <strong>${file.name}</strong>
+            </span>
+            <span>
+              ${file.pages} page${file.pages > 1 ? 's' : ''} 
+              <span style="color: var(--text-gray);">•</span> 
+              <strong>₹${file.price}</strong>
+              <button type="button" 
+                      onclick="removeFile(${index})" 
+                      style="margin-left: 0.5rem; background: none; border: none; color: var(--danger-color); cursor: pointer; font-size: 1rem;"
+                      title="Remove file">
+                ❌
+              </button>
+            </span>
+          </li>
+        `;
+      });
+
+      html += `
+          </ul>
+          <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 2px solid var(--border-color); display: flex; justify-content: space-between;">
+            <strong>Total Pages: ${totalPages}</strong>
+            <strong>Total: ₹${totalFilePrice}</strong>
+          </div>
+        </div>
+      `;
+
+      fileList.innerHTML = html;
+    }
+
+    /**
+     * Remove a file from the selected files array
+     */
+    function removeFile(index) {
+      selectedFiles.splice(index, 1);
+      updateFileList();
+      updatePrice();
+      
+      // Clear file input value so same file can be selected again
+      fileInput.value = '';
+    }
+
+    /**
+     * Analyze PDF file using backend API
+     * Sends file to server, which counts pages using pdf-parse
+     * @param {File} file - The PDF file to analyze
+     * @returns {Object} - { pages: number, price: number }
+     */
+    async function analyzePDF(file) {
+      try {
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        // Call backend API to analyze PDF
+        const response = await fetch('/api/analyze-pdf', {
+          method: 'POST',
+          body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.error) {
+          console.warn('PDF analysis failed for:', file.name);
+          return { pages: 1, price: PRICE_PER_PAGE }; // Default fallback
+        }
+        
+        console.log(`📄 Analyzed: ${file.name} - ${result.pages} pages - ₹${result.price}`);
+        return { pages: result.pages, price: result.price };
+        
+      } catch (error) {
+        console.error('Error analyzing PDF:', file.name, error);
+        return { pages: 1, price: PRICE_PER_PAGE }; // Default fallback
+      }
+    }
+
+    // ============================================
+    // PRICE CALCULATION
+    // ============================================
+
+    /**
+     * Calculate and display total price
+     * Formula: (total pages × copies × ₹2) + (binding ? ₹50 : ₹0)
+     */
+    function updatePrice() {
+      // Calculate total pages from all files
+      const totalPages = Array.from(fileList.querySelectorAll('li'))
+        .reduce((sum, li) => {
+          const pageText = li.querySelector('span:nth-child(2)').textContent;
+          const pages = parseInt(pageText.split(' page')[0]) || 1;
+          return sum + pages;
+        }, 0);
+
+      const copies = parseInt(copiesInput.value) || 1;
+      const binding = bindingInput.checked ? 1 : 0;
+      
+      // Calculate costs
+      const printCost = totalPages * copies * PRICE_PER_PAGE;
+      const bindingCost = binding * BINDING_PRICE;
+      const total = printCost + bindingCost;
+      
+      // Update display
+      totalPriceEl.textContent = total;
+      
+      // Show breakdown
+      let breakdown = `${totalPages} total page${totalPages > 1 ? 's' : ''} × ${copies} cop${copies > 1 ? 'ies' : 'y'} × ₹${PRICE_PER_PAGE}`;
+      if (binding) {
+        breakdown += ` + ₹${BINDING_PRICE} binding`;
+      }
+      priceBreakdown.textContent = breakdown;
+    }
+
+    // Listen for changes to copies and binding
+    copiesInput.addEventListener('input', updatePrice);
+    bindingInput.addEventListener('change', updatePrice);
+
+    // ============================================
+    // FORM SUBMISSION
+    // ============================================
+
+    orderForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      // Validate at least one file is selected
+      if (selectedFiles.length === 0) {
+        alert('⚠️ Please select at least one PDF file');
+        return;
+      }
+
+      const submitBtn = document.getElementById('submitBtn');
+      submitBtn.disabled = true;
+      submitBtn.textContent = '⏳ Processing...';
+      
+      // Create FormData for submission
+      const formData = new FormData();
+      formData.append('customerName', document.getElementById('customerName').value);
+      formData.append('phone', document.getElementById('phone').value);
+      formData.append('copies', copiesInput.value);
+      formData.append('binding', bindingInput.checked);
+      
+      // Append ALL selected files to form data
+      // Backend will use upload.array('files') to handle multiple files
+      selectedFiles.forEach((file, index) => {
+        formData.append('files', file);
+        console.log(`📎 Adding file ${index + 1}: ${file.name}`);
+      });
+
+      try {
+        const response = await fetch('/api/orders', {
+          method: 'POST',
+          body: formData
+        });
+        
+        const result = await response.json();
+        
+        if (result.success) {
+          // Show confirmation modal
+          document.getElementById('confirmOrderId').textContent = result.orderId;
+          confirmationModal.classList.add('show');
+        } else {
+          alert('Error: ' + (result.error || 'Failed to place order'));
+        }
+      } catch (error) {
+        console.error('Error:', error);
+        alert('Failed to place order. Please try again.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '✅ Confirm Order';
+      }
+    });
+
+    // ============================================
+    // MODAL & UTILITY FUNCTIONS
+    // ============================================
+
+    // Close modal and reset form
+    function closeModal() {
+      confirmationModal.classList.remove('show');
+      orderForm.reset();
+      selectedFiles = [];
+      fileList.innerHTML = '';
+      fileCountInput.value = 0;
+      updatePrice();
+    }
+
+    // Initialize price display
+    updatePrice();
+  </script>
+</body>
+</html>
+

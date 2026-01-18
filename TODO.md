@@ -1,17 +1,34 @@
-# TODO - Mark as Printing Feature Implementation
+# MongoDB Migration Plan - TODO
 
-## Step 1: Update routes/orders.js
-- [x] Add 'printing' to validStatuses array
+## Phase 1: Package Dependencies
+- [x] Analyze current dependencies
+- [x] Remove better-sqlite3 from package.json
+- [x] Remove sqlite3 from package.json
 
-## Step 2: Update public/admin.html
-- [x] Improve updateStatus() function to update button text immediately
-- [x] Enhance renderOrders() to properly show "Printing" state buttons
+## Phase 2: Create Order Model
+- [x] Create models/Order.js with Mongoose schema
+  - customerName (String)
+  - phone (String)
+  - fileUrl (String)
+  - pages (Number)
+  - copies (Number)
+  - status (String, default: "Pending")
+  - createdAt (Date, default: Date.now)
 
-## Step 3: Update public/tracking.html (if needed)
-- [x] Verify status timeline updates correctly for "Printing" status (already handled)
+## Phase 3: Update Routes
+- [x] Update routes/orders.js
+  - Import Order from models/Order.js
+  - Remove inline mongoose schema
+  - Keep all existing routes working
 
-## Step 4: Test the implementation
-- [x] Start server and verify all features work correctly ✅
+## Phase 4: Update Server
+- [x] Update server.js
+  - Use process.env.MONGO_URI
+  - Add proper async connection handling
+  - Wait for DB connection before starting server
+  - Import Order from models for admin stats
 
-
+## Phase 5: Final Verification
+- [x] Verify all files are updated
+- [x] MongoDB migration complete!
 
